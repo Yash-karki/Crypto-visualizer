@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cryptography Visualizer | CSE Project</title>
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet" />
+  <!-- CryptoJS for AES + SHA-256 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.2.0/crypto-js.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1 class="title">Cryptography Visualizer</h1>
+      <p class="subtitle">Interactive visual journey through classical & modern cryptography. Explore encryption, hashing, and steganography in real-time with step-by-step animations.</p>
+    </div>
+  </header>
+
+  <nav>
+    <div class="container">
+      <div class="tabs">
+        <button class="tab-btn active" data-target="caesar">Caesar Cipher</button>
+        <button class="tab-btn" data-target="vigenere">Vigenère Cipher</button>
+        <button class="tab-btn" data-target="aes">AES</button>
+        <button class="tab-btn" data-target="hash">Hashing</button>
+        <button class="tab-btn" data-target="stego">Steganography</button>
+        <span style="flex:1"></span>
+        <button id="darkToggle" class="tab-btn ghost" title="Toggle theme">🌙 Dark</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- ================= Caesar ================= -->
+    <section id="caesar" class="section active">
+      <div class="card">
+        <h2>Caesar Cipher Visualizer</h2>
+        <p class="muted">Shift each letter by a fixed amount. Use the slider and watch the alphabet wheel animate each mapping.</p>
+        <div class="grid2">
+          <div>
+            <label for="caesarText">Enter Text</label>
+            <input id="caesarText" type="text" placeholder="HELLO WORLD" />
+
+            <label for="caesarShift">Shift: <span id="shiftVal" class="pill">3</span></label>
+            <input id="caesarShift" type="range" min="0" max="25" value="3" />
+
+            <div class="row">
+              <div>
+                <label>Plaintext</label>
+                <div id="caesarPlain" class="box mono"></div>
+              </div>
+              <div>
+                <label>Ciphertext</label>
+                <div id="caesarCipher" class="box mono"></div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="wheel" id="wheel"></div>
+            <p class="muted" style="text-align:center;margin-top:8px">Letters rotate clockwise by the shift value.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= Vigenere ================= -->
+    <section id="vigenere" class="section">
+      <div class="card">
+        <h2>Vigenère Cipher Visualizer</h2>
+        <p class="muted">Encrypt with a repeating keyword. The <b>tabula recta</b> shows row = key letter, column = plaintext letter, intersection = ciphertext.</p>
+        <label for="vigText">Plaintext</label>
+        <input id="vigText" type="text" placeholder="ATTACK AT DAWN" />
+        <label for="vigKey">Key</label>
+        <input id="vigKey" type="text" placeholder="LEMON" value="LEMON" />
+        <label>Ciphertext</label>
+        <div id="vigOut" class="box mono"></div>
+        <div style="overflow:auto;margin-top:16px">
+          <div id="recta" class="recta"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= AES ================= -->
+    <section id="aes" class="section">
+      <div class="card">
+        <h2>AES-128 Visualizer</h2>
+        <p class="muted">Shows a <b>true</b> representative round (SubBytes → ShiftRows → MixColumns → AddRoundKey) on the 4×4 state. Final ciphertext computed with CryptoJS AES for correctness.</p>
+        <div class="row">
+          <div>
+            <label for="aesText">Text (16 chars max; padded with spaces)</label>
+            <input id="aesText" type="text" maxlength="16" placeholder="HELLO WORLD" />
+          </div>
+          <div>
+            <label for="aesKey">Key (16 chars)</label>
+            <input id="aesKey" type="text" maxlength="16" value="MY_SECRET_KEY_12" />
+          </div>
+        </div>
+        <div style="margin:12px 0;display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn" id="aesStart">Run Visualization</button>
+          <button class="btn secondary" id="aesFast">Encrypt (Fast)</button>
+        </div>
+
+        <h3>State (hex)</h3>
+        <div id="aesState" class="aes-grid"></div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:16px">
+          <div>
+            <h4>SubBytes</h4>
+            <div id="aesSub" class="aes-grid"></div>
+          </div>
+          <div>
+            <h4>ShiftRows</h4>
+            <div id="aesShift" class="aes-grid"></div>
+          </div>
+          <div>
+            <h4>MixColumns</h4>
+            <div id="aesMix" class="aes-grid"></div>
+          </div>
+        </div>
+        <h4 style="margin-top:16px">AddRoundKey</h4>
+        <div id="aesAdd" class="aes-grid"></div>
+        <div style="margin-top:12px">
+          <label>Final Ciphertext (CryptoJS AES-128-CBC, IV = 0)</label>
+          <div id="aesOut" class="box mono"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= Hash ================= -->
+    <section id="hash" class="section">
+      <div class="card">
+        <h2>SHA-256 Hashing</h2>
+        <p class="muted">One-way fingerprint of data. Try toggling a single character and observe the avalanche effect.</p>
+        <label for="hashText">Message</label>
+        <input id="hashText" type="text" placeholder="Type something..." />
+        <div style="margin:10px 0;display:flex;gap:10px;flex-wrap:wrap">
+          <button id="hashBtn" class="btn">Hash</button>
+          <button id="hashFlip" class="btn ghost">Toggle last char</button>
+        </div>
+        <div id="hashBlocks"></div>
+        <label>SHA-256 (hex)</label>
+        <div id="hashOut" class="box mono"></div>
+      </div>
+    </section>
+
+    <!-- ================= Stego ================= -->
+    <!-- ================= Stego ================= -->
+<section id="stego" class="section">
+  <div class="card">
+    <h2>Image Steganography (LSB)</h2>
+    <p class="muted">Hide a message in the least significant bits of an image. Pixels with modified LSBs are subtly highlighted.</p>
+    <div class="stego-wrap">
+      <div>
+        <label>Upload Image (PNG/JPEG)</label>
+        <input id="imgInput" type="file" accept="image/*" />
+        
+        <label>Secret Message</label>
+        <input id="secret" type="text" placeholder="Top secret..." />
+        
+        <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap">
+          <button id="hideBtn" class="btn">Hide Message</button>
+          <button id="extractBtn" class="btn secondary">Extract Message</button>
+          <button id="downloadBtn" class="btn ghost" style="display:none;">Download Stego Image</button>
+        </div>
+        
+        <p id="stegoInfo" class="muted"></p>
+      </div>
+      <div>
+        <canvas id="canvas" width="0" height="0"></canvas>
+      </div>
+    </div>
+    <div style="margin-top:12px">
+      <label>Extraction Output</label>
+      <div id="extractOut" class="box mono"></div>
+    </div>
+  </div>
+</section>
+
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
