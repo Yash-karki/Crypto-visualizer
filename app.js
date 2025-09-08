@@ -48,6 +48,7 @@
         div.className='letter';
         div.style.left = x+'px';
         div.style.top = y+'px';
+        div.style.animationDelay = (i * 0.05) + 's';
         div.textContent=ch;
         wheel.appendChild(div);
       });
@@ -70,16 +71,64 @@
       const text = caesarText.value || '';
       caesarPlain.textContent = text;
       caesarCipher.textContent = caesarEncrypt(text,shift);
-      // highlight mapping of first alpha char
+      // highlight mapping of first alpha char with animation
       const letters = wheel.querySelectorAll('.letter');
-      letters.forEach(l=>l.classList.remove('active'));
+      letters.forEach(l=>{
+        l.classList.remove('active', 'source', 'target');
+        l.style.transform = '';
+      });
       const c = cleanAlpha(text)[0];
       if(!c) return;
       const from = AZ.indexOf(c);
       const to = (from+shift)%26;
-      if(from>=0) letters[from].classList.add('active');
-      if(to>=0) letters[to].classList.add('active');
+      if(from>=0) {
+        letters[from].classList.add('active', 'source');
+        letters[from].style.transform = 'translate(-50%, -50%) scale(1.2) rotate(5deg)';
+      }
+      if(to>=0) {
+        setTimeout(() => {
+          letters[to].classList.add('active', 'target');
+          letters[to].style.transform = 'translate(-50%, -50%) scale(1.2) rotate(-5deg)';
+        }, 200);
+      }
+      // Add connecting line animation
+      drawConnectionLine(from, to, shift);
     }
+    function drawConnectionLine(from, to, shift) {
+      const existingLine = wheel.querySelector('.connection-line');
+      if(existingLine) existingLine.remove();
+      
+      if(from < 0 || to < 0) return;
+      
+      const fromAngle = (from/26)*2*Math.PI - Math.PI/2;
+      const toAngle = (to/26)*2*Math.PI - Math.PI/2;
+      const fromX = center + (radius-15)*Math.cos(fromAngle);
+      const fromY = center + (radius-15)*Math.sin(fromAngle);
+      const toX = center + (radius-15)*Math.cos(toAngle);
+      const toY = center + (radius-15)*Math.sin(toAngle);
+      
+      const line = document.createElement('div');
+      line.className = 'connection-line';
+      const length = Math.sqrt((toX-fromX)**2 + (toY-fromY)**2);
+      const angle = Math.atan2(toY-fromY, toX-fromX) * 180/Math.PI;
+      
+      line.style.cssText = `
+        position: absolute;
+        left: ${fromX}px;
+        top: ${fromY}px;
+        width: ${length}px;
+        height: 2px;
+        background: linear-gradient(90deg, #6366f1, #8b5cf6);
+        transform-origin: 0 50%;
+        transform: rotate(${angle}deg);
+        opacity: 0;
+        animation: drawLine 0.5s ease-out 0.3s forwards;
+        border-radius: 1px;
+        box-shadow: 0 0 8px rgba(99, 102, 241, 0.6);
+      `;
+      wheel.appendChild(line);
+    }
+    
     caesarText.addEventListener('input',updateCaesar);
     caesarShift.addEventListener('input',updateCaesar);
     updateCaesar();
@@ -92,12 +141,12 @@
 
     function buildRecta(){
       recta.innerHTML='';
-      // headers row
-      const headCorner = document.createElement('div'); headCorner.className='cell h'; headCorner.textContent=''; recta.appendChild(headCorner);
-      AZ.forEach(ch=>{const d=document.createElement('div');d.className='cell h';d.textContent=ch;recta.appendChild(d)});
+      // headers row (0th row)
+      const headCorner = document.createElement('div'); headCorner.className='cell h first-row first-col'; headCorner.textContent=''; recta.appendChild(headCorner);
+      AZ.forEach(ch=>{const d=document.createElement('div');d.className='cell h first-row';d.textContent=ch;recta.appendChild(d)});
       // 26 rows
       AZ.forEach((rowChar,row)=>{
-        const h=document.createElement('div');h.className='cell h';h.textContent=rowChar;recta.appendChild(h);
+        const h=document.createElement('div');h.className='cell h first-col';h.textContent=rowChar;recta.appendChild(h);
         for(let col=0; col<26; col++){
           const d=document.createElement('div');d.className='cell';
           d.dataset.row=row; d.dataset.col=col;
@@ -123,21 +172,42 @@
 
     function highlightRecta(text,key){
       const cells = recta.querySelectorAll('.cell');
-      cells.forEach(c=>c.classList.remove('hl'));
+      cells.forEach(c=>c.classList.remove('hl', 'key-hl', 'plaintext-hl'));
       text = cleanAlpha(text); key = cleanAlpha(key);
       if(!text || !key) return;
       for(let i=0;i<Math.min(text.length,20);i++){ // highlight up to first 20 pairs
         const row = key.charCodeAt(i%key.length)-65;
         const col = text.charCodeAt(i)-65;
+        
+        // Highlight the intersection cell
         const idx = 1 + col + (row+1)*27; // grid math with headers
         const cell = recta.children[idx];
         if(cell) cell.classList.add('hl');
+        
+        // Highlight the key letter in the 0th column (first data column)
+        const keyHeaderIdx = (row+1)*27; // Key letter in 0th data column
+        const keyHeaderCell = recta.children[keyHeaderIdx];
+        if(keyHeaderCell) keyHeaderCell.classList.add('key-hl');
+        
+        // Highlight the plaintext letter in the 0th row (header row)
+        const plaintextHeaderIdx = 1 + col; // Plaintext letter in header row
+        const plaintextHeaderCell = recta.children[plaintextHeaderIdx];
+        if(plaintextHeaderCell) plaintextHeaderCell.classList.add('plaintext-hl');
       }
     }
 
     function updateVigenere(){
       const t = vigText.value; const k = vigKey.value;
-      vigOut.textContent = vigenere(t,k);
+      const result = vigenere(t,k);
+      
+      // Animate the output text character by character
+      vigOut.textContent = '';
+      for(let i = 0; i < result.length; i++) {
+        setTimeout(() => {
+          vigOut.textContent += result[i];
+        }, i * 50);
+      }
+      
       highlightRecta(t,k);
     }
     vigText.addEventListener('input',updateVigenere);
@@ -194,12 +264,15 @@
     }
     function fromState(s){ const out=new Array(16); for(let i=0;i<16;i++){ out[i]=s[i%4][Math.floor(i/4)]; } return out; }
 
-    function renderGrid(el, bytes, mark){
+    function renderGrid(el, bytes, mark, delay = 0){
       el.innerHTML='';
       bytes.forEach((b,i)=>{
         const d=document.createElement('div'); d.className='aes-cell';
         if(mark && mark[i]) d.classList.add('changed');
         d.textContent = b.toString(16).padStart(2,'0');
+        d.style.opacity = '0';
+        d.style.transform = 'scale(0.8)';
+        d.style.animation = `aesAppear 0.3s ease-out ${delay + i * 0.05}s forwards`;
         el.appendChild(d);
       });
     }
@@ -244,21 +317,67 @@
     function visualizeAES(){
       const pt = strToBytes16(aesText.value||'');
       const key = strToBytes16(aesKey.value||'');
-      // initial state
-      renderGrid(aesState, pt);
+      
+      // Clear all grids first
+      [aesSub, aesShift, aesMix, aesAdd].forEach(grid => grid.innerHTML = '');
+      aesOut.textContent = '';
+      
+      // initial state with animation
+      renderGrid(aesState, pt, null, 0);
       let state = toState(pt);
-      // Round steps
-      const s1 = subBytes(state); renderGrid(aesSub, fromState(s1));
-      const s2 = shiftRows(s1);  renderGrid(aesShift, fromState(s2));
-      const s3 = mixColumns(s2); renderGrid(aesMix, fromState(s3));
-      const s4 = addRoundKey(s3, key); renderGrid(aesAdd, fromState(s4));
+      
+      // Round steps with sequential animations
+      setTimeout(() => {
+        const s1 = subBytes(state); 
+        const prevBytes = fromState(state);
+        const newBytes = fromState(s1);
+        const changes = newBytes.map((b, i) => b !== prevBytes[i]);
+        renderGrid(aesSub, newBytes, changes, 0);
+        state = s1;
+      }, 500);
+      
+      setTimeout(() => {
+        const s2 = shiftRows(state);
+        const prevBytes = fromState(state);
+        const newBytes = fromState(s2);
+        const changes = newBytes.map((b, i) => b !== prevBytes[i]);
+        renderGrid(aesShift, newBytes, changes, 0);
+        state = s2;
+      }, 1000);
+      
+      setTimeout(() => {
+        const s3 = mixColumns(state);
+        const prevBytes = fromState(state);
+        const newBytes = fromState(s3);
+        const changes = newBytes.map((b, i) => b !== prevBytes[i]);
+        renderGrid(aesMix, newBytes, changes, 0);
+        state = s3;
+      }, 1500);
+      
+      setTimeout(() => {
+        const s4 = addRoundKey(state, key);
+        const prevBytes = fromState(state);
+        const newBytes = fromState(s4);
+        const changes = newBytes.map((b, i) => b !== prevBytes[i]);
+        renderGrid(aesAdd, newBytes, changes, 0);
+      }, 2000);
 
-      // final ciphertext via CryptoJS AES (CBC with IV=0)
-      const iv = CryptoJS.enc.Hex.parse('00000000000000000000000000000000');
-      const keyWord = CryptoJS.enc.Utf8.parse((aesKey.value||'').padEnd(16,' ').slice(0,16));
-      const msgWord = CryptoJS.enc.Utf8.parse((aesText.value||'').padEnd(16,' ').slice(0,16));
-      const cipher = CryptoJS.AES.encrypt(msgWord, keyWord, { iv, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.NoPadding });
-      aesOut.textContent = cipher.ciphertext.toString(CryptoJS.enc.Hex);
+      // final ciphertext with typewriter effect
+      setTimeout(() => {
+        const iv = CryptoJS.enc.Hex.parse('00000000000000000000000000000000');
+        const keyWord = CryptoJS.enc.Utf8.parse((aesKey.value||'').padEnd(16,' ').slice(0,16));
+        const msgWord = CryptoJS.enc.Utf8.parse((aesText.value||'').padEnd(16,' ').slice(0,16));
+        const cipher = CryptoJS.AES.encrypt(msgWord, keyWord, { iv, mode: CryptoJS.mode.CBC, padding: CryptoJS.pad.NoPadding });
+        const result = cipher.ciphertext.toString(CryptoJS.enc.Hex);
+        
+        // Typewriter effect for final output
+        let i = 0;
+        const typeInterval = setInterval(() => {
+          aesOut.textContent += result[i];
+          i++;
+          if(i >= result.length) clearInterval(typeInterval);
+        }, 30);
+      }, 2500);
     }
     aesStart.addEventListener('click', visualizeAES);
     aesFast.addEventListener('click', ()=>{
@@ -280,12 +399,24 @@
     function hashNow(){
       const msg = hashText.value||'';
       const hash = CryptoJS.SHA256(msg).toString(CryptoJS.enc.Hex);
-      hashOut.textContent = hash;
-      // block viz: chunk into 8-char pieces
+      
+      // Animate hash output with typewriter effect
+      hashOut.textContent = '';
+      for(let i = 0; i < hash.length; i++) {
+        setTimeout(() => {
+          hashOut.textContent += hash[i];
+        }, i * 20);
+      }
+      
+      // block viz: chunk into 8-char pieces with staggered animation
       hashBlocks.innerHTML='';
       for(let i=0;i<hash.length;i+=8){
-        const span=document.createElement('span'); span.className='hash-block mono';
+        const span=document.createElement('span'); 
+        span.className='hash-block mono';
         span.textContent = hash.slice(i,i+8);
+        span.style.opacity = '0';
+        span.style.transform = 'translateY(20px) scale(0.9)';
+        span.style.animation = `hashBlockAppear 0.4s ease-out ${(i/8) * 0.1}s forwards`;
         hashBlocks.appendChild(span);
       }
     }
@@ -328,20 +459,51 @@ function hideMessage() {
 
       let imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       let data = imgData.data;
+      let originalData = new Uint8ClampedArray(data);
 
+      // Validate message length
+      let message = secret.value;
+      if (message.length === 0) {
+        stegoInfo.innerHTML = '<span style="color: #ef4444;">⚠️ Please enter a message to hide!</span>';
+        return;
+      }
+      
+      if (message.length > (canvas.width * canvas.height) / 8) {
+        stegoInfo.innerHTML = '<span style="color: #ef4444;">⚠️ Message too long for this image!</span>';
+        return;
+      }
+      
       // Add null terminator to detect end
-      let message = secret.value + "\0";
+      message += "\0";
       let msgIndex = 0;
+      let modifiedPixels = [];
 
+      // Hide message in LSB of red channel
       for (let i = 0; i < data.length && msgIndex < message.length * 8; i += 4) {
         let charCode = message.charCodeAt(Math.floor(msgIndex / 8));
         let bit = (charCode >> (msgIndex % 8)) & 1;
-        data[i] = (data[i] & 0xFE) | bit; // Store in Red channel LSB
+        let originalRed = data[i];
+        
+        // Ensure we're working with valid pixel data
+        if (data[i] !== undefined) {
+          data[i] = (data[i] & 0xFE) | bit; // Store in Red channel LSB
+          
+          // Track modified pixels for visualization
+          if (data[i] !== originalRed) {
+            modifiedPixels.push(i / 4);
+          }
+        }
         msgIndex++;
       }
 
       ctx.putImageData(imgData, 0, 0);
-      stegoInfo.textContent = "✅ Message hidden in image!";
+      
+      // Animate the hiding process
+      stegoInfo.innerHTML = `<span style="color: #10b981;">✅ Message hidden in image!</span><br><small>Modified ${modifiedPixels.length} pixels</small>`;
+      
+      // Briefly highlight modified pixels
+      highlightModifiedPixels(modifiedPixels);
+      
       downloadBtn.style.display = "inline-block";
     };
   };
@@ -350,28 +512,63 @@ function hideMessage() {
 
 function extractMessage() {
   if (canvas.width === 0 || canvas.height === 0) {
-    extractOut.textContent = "⚠️ Please upload and hide a message first!";
+    extractOut.textContent = "⚠️ Please upload an image first!";
     return;
   }
 
   let imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   let data = imgData.data;
   let bits = [];
+  
+  // Extract bits from red channel LSB
   for (let i = 0; i < data.length; i += 4) {
-    bits.push(data[i] & 1); // read from Red LSB
+    bits.push(data[i] & 1);
   }
 
   let chars = [];
+  let foundMessage = false;
+  
+  // Convert bits to characters
   for (let i = 0; i < bits.length; i += 8) {
+    if (i + 7 >= bits.length) break;
+    
     let byte = 0;
     for (let j = 0; j < 8; j++) {
       byte |= bits[i + j] << j;
     }
-    if (byte === 0) break; // stop at null terminator
-    chars.push(String.fromCharCode(byte));
+    
+    if (byte === 0) {
+      foundMessage = chars.length > 0;
+      break; // stop at null terminator
+    }
+    
+    // Only add printable characters
+    if (byte >= 32 && byte <= 126) {
+      chars.push(String.fromCharCode(byte));
+    } else if (chars.length > 0) {
+      // If we've started finding a message but hit non-printable, might be corruption
+      break;
+    }
   }
 
-  extractOut.textContent = chars.join("");
+  const message = chars.join("");
+  
+  if (!foundMessage || message.length === 0) {
+    extractOut.innerHTML = '<span style="color: #ef4444;">⚠️ No hidden message found. Image may be compressed or not contain steganography data.</span>';
+    return;
+  }
+  
+  // Animate extraction with typewriter effect
+  extractOut.innerHTML = '<span style="color: #10b981;">✅ Message extracted:</span><br>';
+  const messageSpan = document.createElement('span');
+  messageSpan.className = 'mono';
+  extractOut.appendChild(messageSpan);
+  
+  for(let i = 0; i < message.length; i++) {
+    setTimeout(() => {
+      messageSpan.textContent += message[i];
+    }, i * 100);
+  }
 }
 
 function downloadStegoImage() {
@@ -379,13 +576,53 @@ function downloadStegoImage() {
     stegoInfo.textContent = "⚠️ No image to download!";
     return;
   }
-  let link = document.createElement("a");
-  link.href = canvas.toDataURL("image/png");
-  link.download = "stego_image.png";
-  link.click();
+  
+  // Use PNG format with maximum quality to preserve LSB data
+  canvas.toBlob((blob) => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "stego_image.png";
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }, 'image/png', 1.0); // PNG format, maximum quality
 }
 
 
+    function highlightModifiedPixels(pixelIndices) {
+      if (pixelIndices.length === 0) return;
+      
+      const overlay = document.createElement('canvas');
+      overlay.width = canvas.width;
+      overlay.height = canvas.height;
+      overlay.style.position = 'absolute';
+      overlay.style.top = canvas.offsetTop + 'px';
+      overlay.style.left = canvas.offsetLeft + 'px';
+      overlay.style.pointerEvents = 'none';
+      overlay.style.opacity = '0';
+      overlay.style.transition = 'opacity 0.3s ease';
+      canvas.parentNode.appendChild(overlay);
+      
+      const overlayCtx = overlay.getContext('2d');
+      overlayCtx.fillStyle = 'rgba(99, 102, 241, 0.6)';
+      
+      // Highlight pixels in batches for animation
+      pixelIndices.slice(0, 100).forEach((pixelIndex, i) => {
+        setTimeout(() => {
+          const x = pixelIndex % canvas.width;
+          const y = Math.floor(pixelIndex / canvas.width);
+          overlayCtx.fillRect(x, y, 1, 1);
+        }, i * 2);
+      });
+      
+      overlay.style.opacity = '1';
+      
+      // Fade out after 2 seconds
+      setTimeout(() => {
+        overlay.style.opacity = '0';
+        setTimeout(() => overlay.remove(), 300);
+      }, 2000);
+    }
+    
     hideBtn.addEventListener('click', hideMessage);
     extractBtn.addEventListener('click', extractMessage);
     downloadBtn.addEventListener('click', downloadStegoImage);
