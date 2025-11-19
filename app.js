@@ -34,6 +34,7 @@
     const shiftVal = document.getElementById('shiftVal');
     const caesarPlain = document.getElementById('caesarPlain');
     const caesarCipher = document.getElementById('caesarCipher');
+    let caesarTargetTimeout = null;
 
     // render wheel letters around circle
     const radius = 130;
@@ -73,6 +74,10 @@
       caesarCipher.textContent = caesarEncrypt(text,shift);
       // highlight mapping of first alpha char with animation
       const letters = wheel.querySelectorAll('.letter');
+      if(caesarTargetTimeout){
+        clearTimeout(caesarTargetTimeout);
+        caesarTargetTimeout = null;
+      }
       letters.forEach(l=>{
         l.classList.remove('active', 'source', 'target');
         l.style.transform = '';
@@ -86,49 +91,13 @@
         letters[from].style.transform = 'translate(-50%, -50%) scale(1.2) rotate(5deg)';
       }
       if(to>=0) {
-        setTimeout(() => {
+        caesarTargetTimeout = setTimeout(() => {
           letters[to].classList.add('active', 'target');
           letters[to].style.transform = 'translate(-50%, -50%) scale(1.2) rotate(-5deg)';
+          caesarTargetTimeout = null;
         }, 200);
       }
-      // Add connecting line animation
-      drawConnectionLine(from, to, shift);
     }
-    function drawConnectionLine(from, to, shift) {
-      const existingLine = wheel.querySelector('.connection-line');
-      if(existingLine) existingLine.remove();
-      
-      if(from < 0 || to < 0) return;
-      
-      const fromAngle = (from/26)*2*Math.PI - Math.PI/2;
-      const toAngle = (to/26)*2*Math.PI - Math.PI/2;
-      const fromX = center + (radius-15)*Math.cos(fromAngle);
-      const fromY = center + (radius-15)*Math.sin(fromAngle);
-      const toX = center + (radius-15)*Math.cos(toAngle);
-      const toY = center + (radius-15)*Math.sin(toAngle);
-      
-      const line = document.createElement('div');
-      line.className = 'connection-line';
-      const length = Math.sqrt((toX-fromX)**2 + (toY-fromY)**2);
-      const angle = Math.atan2(toY-fromY, toX-fromX) * 180/Math.PI;
-      
-      line.style.cssText = `
-        position: absolute;
-        left: ${fromX}px;
-        top: ${fromY}px;
-        width: ${length}px;
-        height: 2px;
-        background: linear-gradient(90deg, #6366f1, #8b5cf6);
-        transform-origin: 0 50%;
-        transform: rotate(${angle}deg);
-        opacity: 0;
-        animation: drawLine 0.5s ease-out 0.3s forwards;
-        border-radius: 1px;
-        box-shadow: 0 0 8px rgba(99, 102, 241, 0.6);
-      `;
-      wheel.appendChild(line);
-    }
-    
     caesarText.addEventListener('input',updateCaesar);
     caesarShift.addEventListener('input',updateCaesar);
     updateCaesar();
@@ -138,6 +107,7 @@
     const vigText = document.getElementById('vigText');
     const vigKey = document.getElementById('vigKey');
     const vigOut = document.getElementById('vigOut');
+    let vigTimers = [];
 
     function buildRecta(){
       recta.innerHTML='';
@@ -199,13 +169,17 @@
     function updateVigenere(){
       const t = vigText.value; const k = vigKey.value;
       const result = vigenere(t,k);
+
+      vigTimers.forEach(clearTimeout);
+      vigTimers = [];
       
       // Animate the output text character by character
       vigOut.textContent = '';
       for(let i = 0; i < result.length; i++) {
-        setTimeout(() => {
+        const timer = setTimeout(() => {
           vigOut.textContent += result[i];
         }, i * 50);
+        vigTimers.push(timer);
       }
       
       highlightRecta(t,k);
@@ -266,15 +240,23 @@
 
     function renderGrid(el, bytes, mark, delay = 0){
       el.innerHTML='';
-      bytes.forEach((b,i)=>{
-        const d=document.createElement('div'); d.className='aes-cell';
-        if(mark && mark[i]) d.classList.add('changed');
-        d.textContent = b.toString(16).padStart(2,'0');
-        d.style.opacity = '0';
-        d.style.transform = 'scale(0.8)';
-        d.style.animation = `aesAppear 0.3s ease-out ${delay + i * 0.05}s forwards`;
-        el.appendChild(d);
-      });
+      const stateView = toState(bytes);
+      let cellIndex = 0;
+      for(let r=0;r<4;r++){
+        for(let c=0;c<4;c++){
+          const idx = c*4 + r; // original column-major index
+          const b = stateView[r][c];
+          const d=document.createElement('div');
+          d.className='aes-cell';
+          if(mark && mark[idx]) d.classList.add('changed');
+          d.textContent = b.toString(16).padStart(2,'0');
+          d.style.opacity = '0';
+          d.style.transform = 'scale(0.8)';
+          d.style.animation = `aesAppear 0.3s ease-out ${delay + cellIndex * 0.05}s forwards`;
+          el.appendChild(d);
+          cellIndex++;
+        }
+      }
     }
 
     function subBytes(state){
@@ -395,35 +377,39 @@
     const hashOut = document.getElementById('hashOut');
     const hashBlocks = document.getElementById('hashBlocks');
     const hashFlip = document.getElementById('hashFlip');
+    let hashTimers = [];
+    let hashInterval = null;
 
     function hashNow(){
       const msg = hashText.value||'';
       const hash = CryptoJS.SHA256(msg).toString(CryptoJS.enc.Hex);
       
-      // Animate hash output with typewriter effect
-      hashOut.textContent = '';
-      for(let i = 0; i < hash.length; i++) {
-        setTimeout(() => {
-          hashOut.textContent += hash[i];
-        }, i * 20);
+      // Clear any pending timers or intervals
+      hashTimers.forEach(clearTimeout);
+      hashTimers = [];
+      if(hashInterval){
+        clearInterval(hashInterval);
+        hashInterval = null;
       }
-      
-      // block viz: chunk into 8-char pieces with staggered animation
+
+      // Show full hash immediately
+      hashOut.textContent = hash;
+
+      // Render hash blocks without animation
       hashBlocks.innerHTML='';
       for(let i=0;i<hash.length;i+=8){
-        const span=document.createElement('span'); 
+        const span=document.createElement('span');
         span.className='hash-block mono';
         span.textContent = hash.slice(i,i+8);
-        span.style.opacity = '0';
-        span.style.transform = 'translateY(20px) scale(0.9)';
-        span.style.animation = `hashBlockAppear 0.4s ease-out ${(i/8) * 0.1}s forwards`;
         hashBlocks.appendChild(span);
       }
     }
     hashBtn.addEventListener('click',hashNow);
     hashFlip.addEventListener('click',()=>{
       const v = hashText.value||'';
-      if(!v.length){ hashText.value='a'; } else {
+      if(!v.length){
+        hashText.value='a';
+      } else {
         const last = v[v.length-1];
         hashText.value = v.slice(0,-1) + (last === last.toUpperCase()? last.toLowerCase(): last.toUpperCase());
       }
@@ -441,6 +427,21 @@ const hideBtn = document.getElementById("hideBtn");
 const extractBtn = document.getElementById("extractBtn");
 const downloadBtn = document.getElementById("downloadBtn");
 
+function loadImageToCanvas(file, callback) {
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const img = new Image();
+    img.onload = function () {
+      canvas.width = img.width;
+      canvas.height = img.height;
+      ctx.drawImage(img, 0, 0);
+      if (callback) callback();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
 function hideMessage() {
   const file = imgInput.files[0];
   if (!file) {
@@ -448,66 +449,45 @@ function hideMessage() {
     return;
   }
 
-  const reader = new FileReader();
-  reader.onload = function (e) {
-    const img = new Image();
-    img.src = e.target.result;
-    img.onload = function () {
-      canvas.width = img.width;
-      canvas.height = img.height;
-      ctx.drawImage(img, 0, 0);
+  let message = secret.value;
+  if (message.length === 0) {
+    stegoInfo.innerHTML = '<span style="color: #ef4444;">⚠️ Please enter a message to hide!</span>';
+    return;
+  }
 
-      let imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      let data = imgData.data;
-      let originalData = new Uint8ClampedArray(data);
+  loadImageToCanvas(file, () => {
+    if (message.length > (canvas.width * canvas.height) / 8) {
+      stegoInfo.innerHTML = '<span style="color: #ef4444;">⚠️ Message too long for this image!</span>';
+      return;
+    }
 
-      // Validate message length
-      let message = secret.value;
-      if (message.length === 0) {
-        stegoInfo.innerHTML = '<span style="color: #ef4444;">⚠️ Please enter a message to hide!</span>';
-        return;
-      }
+    // Add null terminator to detect end
+    message += "\0";
+    let imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let data = imgData.data;
+    let msgIndex = 0;
+    let modifiedPixels = [];
+
+    // Hide message in LSB of red channel
+    for (let i = 0; i < data.length && msgIndex < message.length * 8; i += 4) {
+      let charCode = message.charCodeAt(Math.floor(msgIndex / 8));
+      let bit = (charCode >> (msgIndex % 8)) & 1;
+      let originalRed = data[i];
       
-      if (message.length > (canvas.width * canvas.height) / 8) {
-        stegoInfo.innerHTML = '<span style="color: #ef4444;">⚠️ Message too long for this image!</span>';
-        return;
-      }
-      
-      // Add null terminator to detect end
-      message += "\0";
-      let msgIndex = 0;
-      let modifiedPixels = [];
-
-      // Hide message in LSB of red channel
-      for (let i = 0; i < data.length && msgIndex < message.length * 8; i += 4) {
-        let charCode = message.charCodeAt(Math.floor(msgIndex / 8));
-        let bit = (charCode >> (msgIndex % 8)) & 1;
-        let originalRed = data[i];
-        
-        // Ensure we're working with valid pixel data
-        if (data[i] !== undefined) {
-          data[i] = (data[i] & 0xFE) | bit; // Store in Red channel LSB
-          
-          // Track modified pixels for visualization
-          if (data[i] !== originalRed) {
-            modifiedPixels.push(i / 4);
-          }
+      if (data[i] !== undefined) {
+        data[i] = (data[i] & 0xFE) | bit; // Store in Red channel LSB
+        if (data[i] !== originalRed) {
+          modifiedPixels.push(i / 4);
         }
-        msgIndex++;
       }
+      msgIndex++;
+    }
 
-      ctx.putImageData(imgData, 0, 0);
-      
-      // Animate the hiding process
-      stegoInfo.innerHTML = `<span style="color: #10b981;">✅ Message hidden in image!</span><br><small>Modified ${modifiedPixels.length} pixels</small>`;
-      
-      // Briefly highlight modified pixels
-      highlightModifiedPixels(modifiedPixels);
-      
-      downloadBtn.style.display = "inline-block";
-    };
-  };
-  reader.readAsDataURL(file);
+    ctx.putImageData(imgData, 0, 0);
+    stegoInfo.innerHTML = `<span style="color: #10b981;">✅ Message hidden in image!</span><br><small>Modified ${modifiedPixels.length} pixels</small>`;
+    highlightModifiedPixels(modifiedPixels);
+    downloadBtn.style.display = "inline-block";
+  });
 }
 
 function extractMessage() {
@@ -588,44 +568,61 @@ function downloadStegoImage() {
 }
 
 
-    function highlightModifiedPixels(pixelIndices) {
-      if (pixelIndices.length === 0) return;
-      
-      const overlay = document.createElement('canvas');
-      overlay.width = canvas.width;
-      overlay.height = canvas.height;
-      overlay.style.position = 'absolute';
-      overlay.style.top = canvas.offsetTop + 'px';
-      overlay.style.left = canvas.offsetLeft + 'px';
-      overlay.style.pointerEvents = 'none';
-      overlay.style.opacity = '0';
-      overlay.style.transition = 'opacity 0.3s ease';
-      canvas.parentNode.appendChild(overlay);
-      
-      const overlayCtx = overlay.getContext('2d');
-      overlayCtx.fillStyle = 'rgba(99, 102, 241, 0.6)';
-      
-      // Highlight pixels in batches for animation
-      pixelIndices.slice(0, 100).forEach((pixelIndex, i) => {
-        setTimeout(() => {
-          const x = pixelIndex % canvas.width;
-          const y = Math.floor(pixelIndex / canvas.width);
-          overlayCtx.fillRect(x, y, 1, 1);
-        }, i * 2);
-      });
-      
-      overlay.style.opacity = '1';
-      
-      // Fade out after 2 seconds
-      setTimeout(() => {
-        overlay.style.opacity = '0';
-        setTimeout(() => overlay.remove(), 300);
-      }, 2000);
-    }
-    
-    hideBtn.addEventListener('click', hideMessage);
-    extractBtn.addEventListener('click', extractMessage);
-    downloadBtn.addEventListener('click', downloadStegoImage);
+function highlightModifiedPixels(pixelIndices) {
+  if (pixelIndices.length === 0) return;
+  
+  const overlay = document.createElement('canvas');
+  overlay.width = canvas.width;
+  overlay.height = canvas.height;
+  overlay.style.position = 'absolute';
+  overlay.style.top = canvas.offsetTop + 'px';
+  overlay.style.left = canvas.offsetLeft + 'px';
+  overlay.style.pointerEvents = 'none';
+  overlay.style.opacity = '0';
+  overlay.style.transition = 'opacity 0.3s ease';
+  canvas.parentNode.appendChild(overlay);
+  
+  const overlayCtx = overlay.getContext('2d');
+  overlayCtx.fillStyle = 'rgba(99, 102, 241, 0.6)';
+  
+  // Highlight pixels in batches for animation
+  pixelIndices.slice(0, 100).forEach((pixelIndex, i) => {
+    setTimeout(() => {
+      const x = pixelIndex % canvas.width;
+      const y = Math.floor(pixelIndex / canvas.width);
+      overlayCtx.fillRect(x, y, 1, 1);
+    }, i * 2);
+  });
+  
+  overlay.style.opacity = '1';
+  
+  // Fade out after 2 seconds
+  setTimeout(() => {
+    overlay.style.opacity = '0';
+    setTimeout(() => overlay.remove(), 300);
+  }, 2000);
+}
 
-    // initial hashes display
-    hashNow();
+imgInput.addEventListener('change', () => {
+  const file = imgInput.files[0];
+  if (!file) {
+    canvas.width = 0;
+    canvas.height = 0;
+    stegoInfo.textContent = '';
+    extractOut.textContent = '';
+    downloadBtn.style.display = 'none';
+    return;
+  }
+  loadImageToCanvas(file, () => {
+    stegoInfo.textContent = '📷 Image loaded. You can hide or extract a message.';
+    extractOut.textContent = '';
+    downloadBtn.style.display = 'none';
+  });
+});
+
+hideBtn.addEventListener('click', hideMessage);
+extractBtn.addEventListener('click', extractMessage);
+downloadBtn.addEventListener('click', downloadStegoImage);
+
+// initial hashes display
+hashNow();
